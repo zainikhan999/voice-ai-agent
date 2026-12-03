@@ -16,7 +16,7 @@ A production-oriented backend REST API system built with **FastAPI** and **SQLit
 | **1. Telephony & Voice Agent** | **PASSED** | Vapi Voice Agent with "Sarah" receptionist persona (`voice-agent/system_prompt.md`) & 3 tool schemas (`voice-agent/tool_schemas.json`). |
 | **2. Demographic Data Model** | **PASSED** | Full U.S. standard demographics dataset (`app/models.py`), UUID primary key, `created_at`/`updated_at` UTC timestamps, soft deletes (`deleted_at`). |
 | **3. Server Validation** | **PASSED** | Strict server-side validation (`app/validators.py`) for 10-digit US phone numbers, 50 US States + DC, ZIP codes, non-future DOB, names, emails. |
-| **4. REST API & Envelope** | **PASSED** | 6 Endpoints under `/patients` (`app/routes/patients.py`). Envelope `{ "data": ..., "error": ... }` enforced on all 200, 201, 404, 422, 500 status codes. |
+| **4. REST API & Envelope** | **PASSED** | 6 Endpoints under `/patients` (`app/routes/patients.py`) plus the Vapi tool webhook `POST /vapi/tools` (`app/routes/vapi.py`). Envelope `{ "data": ..., "error": ... }` enforced on all 200, 201, 404, 422, 500 status codes. |
 | **5. Persistent Database** | **PASSED** | SQLite / SQLiteCloud database engine (`app/database.py`). Data persists across server restarts. Includes seed data on startup (`app/main.py`). |
 | **6. Duplicate Detection (Bonus)** | **PASSED** | Special endpoint `GET /patients/check?phone_number={number}` lets Vapi detect returning callers and offer updates instead of duplicate creations. |
 | **7. Observability & Audit Logs** | **PASSED** | Every patient creation and update is logged with a UTC timestamp to `logs/calls.log`. |
@@ -70,11 +70,12 @@ A production-oriented backend REST API system built with **FastAPI** and **SQLit
 ### How They Connect
 1. **Patient Calls Telephony Number** (e.g. `+1 (541) 919 9216`).
 2. **Vapi Telephony Platform** answers the call, runs the LLM speech-to-speech loop using `voice-agent/system_prompt.md`.
-3. **Duplicate Check**: Early in the call, Vapi invokes the `check_existing_patient` function tool (`GET /patients/check?phone_number=...`).
-4. **Registration / Updates**:
-   - If the patient is new, Vapi collects demographic info and calls `create_patient` (`POST /patients`).
-   - If updating, Vapi calls `update_patient` (`PUT /patients/{id}`).
-5. **Backend Processing & Persistence**: FastAPI validates all fields server-side, executes database transactions in SQLite (or SQLiteCloud), appends call records to `logs/calls.log`, and returns a uniform JSON envelope to Vapi.
+3. **Tool Calls**: Every Vapi function tool posts to a single webhook, `POST /vapi/tools`, which dispatches to the same logic as the REST endpoints below.
+4. **Duplicate Check**: Early in the call, Vapi invokes `check_existing_patient` (same logic as `GET /patients/check?phone_number=...`).
+5. **Registration / Updates**:
+   - If the patient is new, Vapi collects demographic info and calls `create_patient` (same logic as `POST /patients`).
+   - If updating, Vapi calls `update_patient` (same logic as `PUT /patients/{id}`).
+6. **Backend Processing & Persistence**: FastAPI validates all fields server-side, executes database transactions in SQLite (or SQLiteCloud), appends call records to `logs/calls.log`, and returns a uniform JSON envelope to Vapi.
 
 ---
 
@@ -103,7 +104,8 @@ voice-ai-patient-registration/
 │   ├── schemas.py            # Pydantic request/response & response envelope models
 │   ├── validators.py         # Custom field validation & normalization rules
 │   └── routes/
-│       └── patients.py       # Patient REST API endpoints
+│       ├── patients.py       # Patient REST API endpoints
+│       └── vapi.py           # Vapi tool-call webhook (POST /vapi/tools)
 ├── voice-agent/
 │   ├── system_prompt.md      # Vapi assistant system prompt
 │   └── tool_schemas.json     # Vapi tool function schemas (check, create, update)
@@ -123,7 +125,7 @@ Copy `.env.example` to `.env` before running:
 # Database Connection String
 # Local SQLite: sqlite:///./patients.db
 # SQLiteCloud: sqlitecloud://host:port/database.sqlitecloud?apikey=key
-DATABASE_URL=sqlitecloud://cldy5rnudk.g2.sqlite.cloud:8860/patientregistration.sqlitecloud?apikey=b1VmdxuE4H4L42mbxT8LGB9AN0b6hAPuUkbGJ7IR1HQ
+DATABASE_URL=sqlitecloud://your-host.sqlite.cloud:8860/your-database.sqlite?apikey=your_api_key
 
 # Vapi API Credentials (for reference/webhook integration)
 VAPI_PRIVATE_KEY=your_vapi_private_key_here
@@ -254,6 +256,13 @@ All responses follow this consistent JSON envelope:
 `DELETE /patients/{patient_id}`
 - **Response (200 OK)**: `{ "data": { "message": "Patient '...' soft deleted successfully." }, "error": null }`
 
+### 7. Vapi Tool Webhook
+`POST /vapi/tools`
+- Receives Vapi function-tool calls (`check_existing_patient`, `create_patient`, `update_patient`) and runs the matching logic above.
+- **Request** (sent by Vapi): `{ "message": { "type": "tool-calls", "toolCallList": [{ "id": "...", "function": { "name": "create_patient", "arguments": { ... } } }] } }`
+- **Response (200 OK)**: `{ "results": [{ "toolCallId": "...", "result": "{\"data\": {...}, \"error\": null}" }] }`
+- Validation and not-found errors are returned inside `result` (always HTTP 200), so the agent can tell the caller what to correct.
+
 ---
 
 ## Voice Agent Integration (Vapi)
@@ -261,7 +270,7 @@ All responses follow this consistent JSON envelope:
 1. Open your **Vapi Dashboard** and navigate to **Assistants**.
 2. Copy the content from `voice-agent/system_prompt.md` into the Assistant System Prompt.
 3. Under Assistant **Tools**, add the function definitions from `voice-agent/tool_schemas.json`.
-4. Point the Server Webhook URL to your deployed FastAPI backend endpoint (e.g. `https://your-domain.com/patients`).
+4. Set each tool's **Server URL** to the backend's Vapi webhook (e.g. `https://<ngrok-id>.ngrok-free.app/vapi/tools`). All three tools use the same URL.
 
 ---
 

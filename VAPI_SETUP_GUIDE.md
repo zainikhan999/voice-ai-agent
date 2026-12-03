@@ -13,7 +13,8 @@ Vapi's servers need an internet-accessible HTTPS URL to call your backend REST t
    ```
 2. Copy your HTTPS URL from the terminal (e.g. `https://a1b2c3.ngrok-free.app`).
 3. Your Vapi Server URL will be:
-   `https://a1b2c3.ngrok-free.app/patients`
+   `https://a1b2c3.ngrok-free.app/vapi/tools`
+4. Free ngrok addresses change every time ngrok restarts. When that happens, update the Server URL on all three tools.
 
 ---
 
@@ -36,9 +37,10 @@ Vapi's servers need an internet-accessible HTTPS URL to call your backend REST t
 ---
 
 ## Step 3: Configure Server URL (Webhook)
-1. In your Assistant configuration page, locate **Server URL**.
-2. Paste your ngrok URL:
-   `https://a1b2c3.ngrok-free.app/patients`
+1. Open each tool (`check_existing_patient`, `create_patient`, `update_patient`) under **Tools**, and find **Server Settings → Server URL**.
+2. Paste your ngrok URL with the `/vapi/tools` path (the same URL for all three tools):
+   `https://a1b2c3.ngrok-free.app/vapi/tools`
+3. Click **Publish**, then make sure all three tools are selected in your assistant's **Tools** section.
 
 ---
 

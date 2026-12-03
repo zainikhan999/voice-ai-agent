@@ -179,3 +179,50 @@ def test_soft_delete_patient():
     # Check endpoint should also return data: null
     check_res = client.get("/patients/check?phone_number=5035557777")
     assert check_res.json()["data"] is None
+
+
+def _vapi_call(name, arguments, call_id="call_1"):
+    payload = {"message": {"type": "tool-calls", "toolCallList": [
+        {"id": call_id, "type": "function", "function": {"name": name, "arguments": arguments}}
+    ]}}
+    response = client.post("/vapi/tools", json=payload)
+    assert response.status_code == 200
+    result = response.json()["results"][0]
+    assert result["toolCallId"] == call_id
+    import json as _json
+    return _json.loads(result["result"])
+
+
+def test_vapi_tool_flow():
+    # Not found yet
+    out = _vapi_call("check_existing_patient", {"phone_number": "(555) 444-1212"})
+    assert out["data"] is None and out["error"] is None
+
+    # Create (arguments as JSON string, empty optional email dropped)
+    import json as _json
+    out = _vapi_call("create_patient", _json.dumps({
+        "first_name": "Vapi", "last_name": "Caller", "date_of_birth": "1988-03-14",
+        "sex": "Female", "phone_number": "555-444-1212", "email": "",
+        "address_line_1": "9 Elm St", "city": "Denver", "state": "CO", "zip_code": "80202",
+    }))
+    assert out["error"] is None
+    patient_id = out["data"]["patient_id"]
+
+    # Found now
+    out = _vapi_call("check_existing_patient", {"phone_number": "5554441212"})
+    assert out["data"]["patient_id"] == patient_id
+
+    # Update
+    out = _vapi_call("update_patient", {"patient_id": patient_id, "city": "Boulder"})
+    assert out["error"] is None and out["data"]["city"] == "Boulder"
+
+
+def test_vapi_tool_errors_are_returned_not_raised():
+    out = _vapi_call("create_patient", {"first_name": "X", "phone_number": "123"})
+    assert out["data"] is None and "Validation failed" in out["error"]
+
+    out = _vapi_call("update_patient", {"patient_id": "does-not-exist", "city": "Nowhere"})
+    assert "not found" in out["error"]
+
+    out = _vapi_call("unknown_tool", {})
+    assert "Unknown tool" in out["error"]

@@ -14,7 +14,7 @@ if root_dir not in sys.path:
 
 from app.database import engine, Base, SessionLocal
 from app.models import Patient, SexEnum
-from app.routes import patients
+from app.routes import patients, vapi
 
 
 def seed_database():
@@ -128,6 +128,7 @@ async def generic_exception_handler(request: Request, exc: Exception):
 
 
 app.include_router(patients.router)
+app.include_router(vapi.router)
 
 
 @app.get("/", tags=["Health"])

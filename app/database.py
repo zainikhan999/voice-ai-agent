@@ -28,9 +28,13 @@ DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./patients.db")
 try:
     if DATABASE_URL.startswith("sqlitecloud://"):
         import sqlitecloud
+        from sqlalchemy.pool import NullPool
+        # NullPool: open a fresh connection per session. SQLiteCloud drops idle
+        # connections, and pooled ones then fail with "error while writing data".
         engine = create_engine(
             "sqlite://",
-            creator=lambda: sqlitecloud.connect(DATABASE_URL)
+            creator=lambda: sqlitecloud.connect(DATABASE_URL),
+            poolclass=NullPool,
         )
     else:
         connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite:") else {}
